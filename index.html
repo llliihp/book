@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Buquê de letras</title>
-<meta name="claude:search" content="Animação vertical em Canvas de um buquê de rosas feito de letras e pontos luminosos, com zoom, rosas desabrochando, pétalas caindo e um painel de código. Dá para trocar a cor das rosas e gravar em vídeo. Também conhecido como ASCII bouquet ou buquê de código.">
+<meta name="claude:search" content="Animação vertical em Canvas de um buquê de rosas feito de letras e pontos luminosos, com zoom, rosas desabrochando e pétalas caindo. Dá para trocar a cor das rosas e rever a animação. Também conhecido como ASCII bouquet ou buquê de letras.">
 <style>
   html,body{margin:0;padding:0;background:#000;height:100%;overflow:hidden}
   body{display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -20,9 +20,6 @@
   button:hover{border-color:#57505e}
   button:focus-visible{outline:2px solid #ff7eb2;outline-offset:1px}
   button[aria-pressed="true"]{border-color:#ff7eb2;color:#fff}
-  button:disabled{opacity:.4;cursor:default}
-  #msg{font-size:11px;color:#8d858a;margin-top:4px;min-height:0}
-  #msg:empty{display:none}
 </style>
 </head>
 <body>
@@ -33,10 +30,7 @@
     <button data-theme="pink">Rosa</button>
     <button data-theme="red">Vermelho</button>
     <button data-theme="white">Branco</button>
-    <button id="bRec">● Gravar vídeo</button>
-    <button id="bDown" hidden>⤓ Baixar vídeo</button>
   </div>
-  <div id="msg" role="status"></div>
 </div>
 
 <script>
@@ -55,7 +49,10 @@ const CONFIG = {
 /* ============================================================
    BASE
    ============================================================ */
-const W = 1080, H = 1920, STAGE_H = 1306, TAU = Math.PI * 2;
+const W = 1080, H = 1920, STAGE_H = H, TAU = Math.PI * 2;
+const WORLD_H = 1306;                  // altura do desenho do buquê
+const ZOOM = 1.13;                     // tamanho final do buquê na tela
+const CENTER_Y = 648, VIEW_Y = 930;    // centro do buquê no desenho e na tela
 const MONO = 'ui-monospace,"SF Mono",Menlo,Consolas,"DejaVu Sans Mono","Courier New",monospace';
 const ABC = "abcdefghijklmnopqrstuvwxyz";
 const DOT = 26;                       // coluna do ponto redondo no atlas
@@ -710,30 +707,32 @@ function renderLayer(G, res, canvas) {
   return c;
 }
 function buildCache(G) {
-  G.cache = renderLayer(G, 1, G.cache);
+  G.cache = renderLayer(G, ZOOM, G.cache);
   if (G.hiRes) G.hi = renderLayer(G, G.hiRes, G.hi);   // versão nítida para o zoom inicial
 }
-/* tudo que fica atrás das rosas vira uma única imagem quando a câmera está em 1x */
-const BACK = { box: { x: 0, y: 0, w: W, h: STAGE_H }, cache: null };
+const paste = (g, G, img, res) => g.drawImage(img, G.box.x, G.box.y, img.width / res, img.height / res);
+/* tudo que fica atrás das rosas vira uma única imagem quando a câmera para */
+const BACK = { box: { x: 0, y: 0, w: W, h: WORLD_H }, cache: null };
 function buildBack(list) {
-  if (!BACK.cache) BACK.cache = mk(W, STAGE_H);
+  if (!BACK.cache) BACK.cache = mk(W * ZOOM, WORLD_H * ZOOM);
   const g = BACK.cache.getContext("2d");
-  g.clearRect(0, 0, W, STAGE_H);
-  for (const G of list) g.drawImage(G.cache, G.box.x, G.box.y);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, BACK.cache.width, BACK.cache.height);
+  g.setTransform(ZOOM, 0, 0, ZOOM, 0, 0);
+  for (const G of list) paste(g, G, G.cache, ZOOM);
 }
 function drawGroup(G, cam, bloom = 1) {
   if (bloom <= 0) return;
   if (bloom >= 1) {                                    // camada pronta: um único drawImage
     worldTransform(ctx, cam);
-    if (G.hi && cam.s > 1.12) ctx.drawImage(G.hi, G.box.x, G.box.y, G.hi.width / G.hiRes, G.hi.height / G.hiRes);
-    else ctx.drawImage(G.cache, G.box.x, G.box.y);
+    if (G.hi && cam.s > ZOOM * 1.1) paste(ctx, G, G.hi, G.hiRes);
+    else paste(ctx, G, G.cache, ZOOM);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     return;
   }
   if (G.under) {                                       // rosa desabrochando: ponto a ponto
     worldTransform(ctx, cam);
     const k = .18 + .82 * easeOut(bloom);
-    ctx.globalAlpha = smooth(0, .8, bloom);
+    ctx.globalAlpha = smooth(.4, 1, bloom);
     ctx.translate(G.cx, G.cy); ctx.scale(k, k); ctx.translate(-G.cx, -G.cy);
     G.under(ctx); ctx.globalAlpha = 1;
   }
@@ -746,8 +745,8 @@ function buildBloom() {
   const g = bloomS.getContext("2d");
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 135, 164);
   g.setTransform(.125, 0, 0, .125, 0, 0); g.imageSmoothingQuality = "high";
-  for (const G of ROSES) g.drawImage(G.cache, G.box.x, G.box.y);
-  g.globalAlpha = .4; g.drawImage(BOW.cache, BOW.box.x, BOW.box.y); g.globalAlpha = 1;
+  for (const G of ROSES) paste(g, G, G.cache, ZOOM);
+  g.globalAlpha = .4; paste(g, BOW, BOW.cache, ZOOM); g.globalAlpha = 1;
   const t = bloomT.getContext("2d"); t.clearRect(0, 0, 68, 82); t.drawImage(bloomS, 0, 0, 68, 82);
   const n = bloomTiny.getContext("2d"); n.clearRect(0, 0, 34, 41); n.drawImage(bloomT, 0, 0, 34, 41);
 }
@@ -801,7 +800,7 @@ function makeFalling(seed, n, front) {
     r: rand() * TAU, vr: (rand() - .5) * .0012, k: i % 3, soft: !front
   }));
 }
-const FALL_BACK = makeFalling(8, 20, false), FALL_FRONT = makeFalling(19, 9, true);
+const FALL_BACK = makeFalling(8, 28, false), FALL_FRONT = makeFalling(19, 13, true);
 function drawFalling(list, t) {
   for (const p of list) {
     const y = (p.y + p.v * t) % (STAGE_H + 200) - 100;
@@ -820,10 +819,10 @@ function drawFalling(list, t) {
    ============================================================ */
 function camera(T, t) {
   const e = easeInOut(clamp((T - 1800) / 2500)), free = 1 - e;
-  const s = Math.exp(lerp(Math.log(2.74 - .12 * clamp(T / 1800)), 0, e));
+  const s = Math.exp(lerp(Math.log(2.74 - .12 * clamp(T / 1800)), Math.log(ZOOM), e));
   const rot = free * .032 * Math.sin(t * .0017 - .6) + .0032 * Math.sin(t * .0008);
-  const ax = lerp(540, MAIN.x, e) + free * 11 * Math.sin(t * .0014) + 1.6 * Math.sin(t * .0009);
-  const ay = lerp(645, MAIN.y, e) + free * 9 * Math.sin(t * .0021) + 1.6 * Math.cos(t * .0011);
+  const ax = lerp(540, 540 + (MAIN.x - 540) * ZOOM, e) + free * 11 * Math.sin(t * .0014) + 1.6 * Math.sin(t * .0009);
+  const ay = lerp(900, VIEW_Y + (MAIN.y - CENTER_Y) * ZOOM, e) + free * 9 * Math.sin(t * .0021) + 1.6 * Math.cos(t * .0011);
   const c = Math.cos(rot), sn = Math.sin(rot);
   return { s, c, sn, ex: ax - s * (c * MAIN.x - sn * MAIN.y), ey: ay - s * (sn * MAIN.x + c * MAIN.y) };
 }
@@ -860,21 +859,21 @@ function spacedText(text, cx, y, size, spacing, maxW) {
 function drawTexts(T, t) {
   const a = smooth(2700, 3250, T) * (1 - smooth(4050, 4600, T));
   if (a > 0) {
-    const gr = ctx.createLinearGradient(0, 0, 0, 190);
+    const gr = ctx.createLinearGradient(0, 0, 0, 340);
     gr.addColorStop(0, "rgba(0,0,0,.95)"); gr.addColorStop(.55, "rgba(0,0,0,.8)"); gr.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.globalAlpha = a; ctx.fillStyle = gr; ctx.fillRect(0, 0, W, 190);
+    ctx.globalAlpha = a; ctx.fillStyle = gr; ctx.fillRect(0, 0, W, 340);
     ctx.fillStyle = "#F6EDF0";
-    spacedText(CONFIG.openingText, W / 2, 82, 36, 3.5, 1000);
+    spacedText(CONFIG.openingText, W / 2, 180, 38, 3.5, 1000);
     ctx.globalAlpha = 1;
   }
   if (T >= 11200) {
     const text = CONFIG.closingText;
-    let size = 42;
+    let size = 46;
     ctx.font = `${size}px ${MONO}`;
     let full = ctx.measureText(text + " \u2665").width;
     if (full > 1000) { size *= 1000 / full; full = 1000; ctx.font = `${size}px ${MONO}`; }
     const chars = Array.from(text), n = Math.floor(clamp((T - 11200) / 1500) * chars.length + 1e-6);
-    const shown = chars.slice(0, n).join(""), x = W / 2 - full / 2, y = 1236;
+    const shown = chars.slice(0, n).join(""), x = W / 2 - full / 2, y = 1686;
     ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillStyle = "#F7EEF1";
     ctx.fillText(shown, x, y);
     const after = x + ctx.measureText(shown).width;
@@ -892,73 +891,10 @@ function drawTexts(T, t) {
   }
 }
 
-/* ============================================================
-   PAINEL DE CÓDIGO
-   ============================================================ */
-let codeLayer;
-const LINE_H = 34;
-function codeLines() {
-  const T = THEMES[theme], rgb = h => "(" + hex(h).join(", ") + ")", q = s => JSON.stringify(String(s));
-  return [
-    "# bouquet.py - every petal is a letter", "import math, random", "from dataclasses import dataclass", "",
-    "RECIPIENT_NAME = " + q(CONFIG.recipientName), "OPENING_TEXT   = " + q(CONFIG.openingText),
-    "CLOSING_TEXT   = " + q(CONFIG.closingText), "ACCENT_THEME   = " + q(theme), "",
-    "WIDTH, HEIGHT = 1080, 1920", "FPS = 30", "DURATION = " + (CONFIG.duration / 1000).toFixed(1), "",
-    "PALETTE = {", '    "shadow": ' + rgb(T.shadow) + ",", '    "core":   ' + rgb(T.core) + ",",
-    '    "mid":    ' + rgb(T.mid) + ",", '    "edge":   ' + rgb(T.edge) + ",", "}",
-    "LEAF_DARK  = (45, 90, 67)", "LEAF_LIGHT = (76, 140, 106)", "PAPER_LIGHT = (255, 243, 232)", "PAPER_SHADE = (188, 166, 156)", "",
-    "@dataclass", "class Point:", "    x: float; y: float; z: float", "    color: tuple; size: float", "    char: str; born: float", "",
-    "def petal(u, v, layer):", "    # curl the tips gently backwards", "    phi = math.radians(78 - 61 * layer / 5)",
-    "    curl = max(0.0, v - 0.66) ** 2 * 6.2 * layer", "    r = 0.02 + v * math.cos(phi - curl) * (1 + 0.14 * u)",
-    "    h = v * math.sin(phi - curl)", "    return r, h", "",
-    "def rose(cx, cy, radius, layers=6):", "    points = []", "    for k in range(layers):",
-    "        count = [3, 3, 4, 5, 5, 6][k]", "        for j in range(count):",
-    "            theta = k * 2.39996 + j * math.tau / count", "            for i, (u, v) in enumerate(sample(k)):",
-    "                r, h = petal(u, v, k)", '                char = "iloveyou"[i % 8]', "                color = shade(r, h, light=(-0.36, 0.84))",
-    "                points.append(project(cx, cy, r, h, theta, char, color))", "    return points", "",
-    "def wrap_paper(fold_count=15):", "    for angle, depth in folds(fold_count):", "        yield 0.48 + 0.34 * math.sin(angle * 15)", "",
-    "def ribbon(knot=(540, 955)):", "    # two loops, one knot, two tails", "    return loop(-1) + loop(1) + tails(knot)", "",
-    "def main():", "    scene = [rose(540, 430, 165)]", "    for n, spot in enumerate(RING):", "        scene.append(rose(*spot, born=4.3 + n * 0.72))",
-    "    camera.zoom(2.7, 1.0, start=1.8, end=4.3)", "    for frame in range(int(FPS * DURATION)):", "        t = frame / FPS",
-    "        render(scene, t, petals=drifting(t))", "    type_out(CLOSING_TEXT, start=11.2)", "",
-    'if __name__ == "__main__":', "    random.seed(14)", "    main()", ""
-  ];
-}
-function buildCode() {
-  const lines = codeLines();
-  codeLayer = mk(W, lines.length * LINE_H);
-  const g = codeLayer.getContext("2d");
-  g.font = `22px ${MONO}`; g.textBaseline = "middle";
-  const re = /#.*|"[^"]*"|'[^']*'|\b\d+(?:\.\d+)?\b|[A-Za-z_]\w*|\s+|./g;
-  lines.forEach((line, i) => {
-    const y = i * LINE_H + LINE_H / 2;
-    g.textAlign = "right"; g.fillStyle = "#56545c"; g.fillText(String(i + 1), 62, y);
-    g.textAlign = "left";
-    let x = 88;
-    for (const tok of line.match(re) || []) {
-      g.fillStyle = tok[0] === "#" ? "#7d9686" : tok[0] === '"' || tok[0] === "'" ? "#f0b79c" : /^\d/.test(tok) ? "#8db4f5" : "#c9c7ce";
-      g.fillText(tok, x, y); x += g.measureText(tok).width;
-    }
-  });
-}
-function drawPanel(t) {
-  ctx.fillStyle = "#000"; ctx.fillRect(0, STAGE_H, W, H - STAGE_H);
-  ctx.save();
-  ctx.beginPath(); ctx.rect(0, STAGE_H + 2, W, H - STAGE_H - 2); ctx.clip();
-  const h = codeLayer.height, off = (t * .042) % h;
-  ctx.globalAlpha = .75;
-  for (let y = STAGE_H + 14 - off; y < H; y += h) ctx.drawImage(codeLayer, 0, y);
-  ctx.globalAlpha = 1;
-  let gr = ctx.createLinearGradient(0, STAGE_H, 0, STAGE_H + 46);
-  gr.addColorStop(0, "#000"); gr.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = gr; ctx.fillRect(0, STAGE_H + 2, W, 46);
-  gr = ctx.createLinearGradient(0, H - 90, 0, H);
-  gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(1, "#000");
-  ctx.fillStyle = gr; ctx.fillRect(0, H - 90, W, 90);
-  ctx.restore();
-  ctx.fillStyle = "rgba(255,255,255,.09)"; ctx.fillRect(0, STAGE_H, W, 2);
+function drawHandle() {
+  if (!CONFIG.handle) return;
   ctx.fillStyle = "rgba(244,238,241,.68)"; ctx.font = `26px ${MONO}`; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-  ctx.fillText(CONFIG.handle, 36, STAGE_H - 18);
+  ctx.fillText(CONFIG.handle, 36, H - 36);
 }
 
 /* ============================================================
@@ -986,14 +922,14 @@ function render(t) {
   drawFalling(FALL_BACK, t);
 
   // 2-5. folhagem, papel de trás, caules, papel da frente, laço
-  if (cam.s > 1.12) for (const G of backList()) drawGroup(G, cam);
+  if (cam.s > ZOOM * 1.1) for (const G of backList()) drawGroup(G, cam);
   else drawGroup(BACK, cam);
 
   // 6. rosas
   for (const b of CLOSED) {
     const p = clamp((T - BLOOM_AT(b.rose.start)) / BLOOM_DUR);
     if (p >= .45) continue;
-    worldTransform(ctx, cam); ctx.globalAlpha = 1 - smooth(0, .45, p); ctx.drawImage(b.cache, b.box.x, b.box.y);
+    worldTransform(ctx, cam); ctx.globalAlpha = 1 - smooth(0, .45, p); paste(ctx, b, b.cache, ZOOM);
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
   }
   for (const r of ROSES) drawGroup(r, cam, r.born < 0 ? 1 : clamp((T - r.born) / BLOOM_DUR));
@@ -1028,14 +964,14 @@ function render(t) {
   drawFalling(FALL_FRONT, t);
   ctx.restore();
 
-  // 9. textos e painel
+  // 9. textos
   drawTexts(T, t);
-  drawPanel(t);
+  drawHandle();
 }
 
 const backList = () => [GREENERY, PAPERG.backG, STEMS, PAPERG.leftG, PAPERG.rightG, FRONT_LEAVES, BOW];
 function paintTheme() {
-  buildAtlas(); buildPetalSprites(); buildCode();
+  buildAtlas(); buildPetalSprites();
   ROSES.forEach(r => r.tint());
   LAYERS_ALL.forEach(buildCache);
   buildBack(backList());
@@ -1043,63 +979,16 @@ function paintTheme() {
 }
 
 /* ============================================================
-   CONTROLES E GRAVAÇÃO
+   CONTROLES
    ============================================================ */
 const $ = id => document.getElementById(id);
 const themeButtons = [...document.querySelectorAll("[data-theme]")];
-const say = s => { $("msg").textContent = s; fit(); };
-let startTime = 0, recorder = null, video = null;
+let startTime = 0;
 
 function replay() { startTime = performance.now(); }
 function setTheme(name) {
   theme = name; paintTheme();
   themeButtons.forEach(b => b.setAttribute("aria-pressed", b.dataset.theme === name));
-}
-function lock(v) { [$("bReplay"), $("bRec"), ...themeButtons].forEach(b => b.disabled = v); }
-
-function record() {
-  if (!window.MediaRecorder || !cv.captureStream) { say("Este navegador não grava o canvas. Tente no Chrome, Edge ou Safari atualizado."); return; }
-  const types = ["video/mp4;codecs=avc1.640028", "video/mp4;codecs=avc1.42E028", "video/mp4;codecs=avc1", "video/mp4",
-                 "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
-  const mime = types.find(m => MediaRecorder.isTypeSupported(m)) || "";
-  const chunks = [];
-  try {
-    replay(); render(0);
-    const stream = cv.captureStream(30);
-    const opts = { videoBitsPerSecond: 12e6 };
-    if (mime) opts.mimeType = mime;
-    const rec = new MediaRecorder(stream, opts);
-    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-    rec.onstop = () => {
-      stream.getTracks().forEach(tr => tr.stop());
-      recorder = null; lock(false);
-      const type = rec.mimeType || mime || "video/webm";
-      if (!chunks.length) { say("A gravação saiu vazia. Tente outro navegador."); return; }
-      video = { blob: new Blob(chunks, { type }), name: `buque-${theme}.${type.includes("mp4") ? "mp4" : "webm"}` };
-      $("bDown").hidden = false;
-      say(`Pronto: ${video.name} (${(video.blob.size / 1048576).toFixed(1)} MB). Toque em Baixar vídeo.`);
-    };
-    rec.onerror = () => { recorder = null; lock(false); say("A gravação falhou neste navegador."); };
-    recorder = rec; lock(true); $("bDown").hidden = true;
-    rec.start(500);
-    replay();
-  } catch (err) { recorder = null; lock(false); say("Não foi possível gravar: " + err.message); }
-}
-
-// dentro do claude.ai o download passa pela capacidade "downloads"; fora dele, link normal
-let downloads = null;
-if (window.claude && window.claude.use) window.claude.use("downloads").then(d => downloads = d).catch(() => {});
-async function download() {
-  if (!video) return;
-  if (downloads) {
-    try { await downloads.save({ filename: video.name, data: video.blob }); say("Vídeo salvo."); }
-    catch (e) { say(e && e.code === "declined" ? "Download cancelado." : "Não deu para salvar aqui. Abra o arquivo HTML direto no navegador e grave de novo."); }
-    return;
-  }
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(video.blob); a.download = video.name;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
 function fit() {
@@ -1111,19 +1000,13 @@ function fit() {
 }
 
 function loop() {
-  let t = performance.now() - startTime;
-  if (recorder && t >= CONFIG.duration) {
-    render(CONFIG.duration);
-    if (recorder.state !== "inactive" && t >= CONFIG.duration + 80) recorder.stop();
-  } else render(t);
+  render(performance.now() - startTime);
   requestAnimationFrame(loop);
 }
 
 buildScene();
 setTheme(theme);
 $("bReplay").onclick = replay;
-$("bRec").onclick = record;
-$("bDown").onclick = download;
 themeButtons.forEach(b => b.onclick = () => setTheme(b.dataset.theme));
 window.addEventListener("resize", fit);
 fit();
