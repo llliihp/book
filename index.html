@@ -26,7 +26,7 @@
 <canvas id="cv" width="1080" height="1920" aria-label="Animação de um buquê de rosas feito de letras"></canvas>
 <div id="dock">
   <div id="bar">
-    <button id="bReplay">↻ Replay</button>
+    <button id="bReplay">↻ Reiniciar</button>
     <button data-theme="pink">Rosa</button>
     <button data-theme="red">Vermelho</button>
     <button data-theme="white">Branco</button>
@@ -38,9 +38,9 @@
    EDITE AQUI
    ============================================================ */
 const CONFIG = {
-  recipientName: "for you",
-  openingText: "Flores de verdade morrem. Estas, não.",
-  closingText: "Seu, para sempre.",
+  recipientName: "Para você",
+  openingText: "Flores de verdade morrem. Estas não.",
+  closingText: "Com amor, para sempre.",
   handle: "",
   theme: "pink",          // "pink", "red" ou "white"
   duration: 15000         // ms (a linha do tempo acompanha)
@@ -857,7 +857,7 @@ function spacedText(text, cx, y, size, spacing, maxW) {
   for (const ch of text) { ctx.fillText(ch, x, y); x += ctx.measureText(ch).width + spacing; }
 }
 function drawTexts(T, t) {
-  const a = smooth(2700, 3250, T) * (1 - smooth(4050, 4600, T));
+  const a = smooth(2700, 3250, T) * (1 - smooth(5550, 6100, T));
   if (a > 0) {
     const gr = ctx.createLinearGradient(0, 0, 0, 340);
     gr.addColorStop(0, "rgba(0,0,0,.95)"); gr.addColorStop(.55, "rgba(0,0,0,.8)"); gr.addColorStop(1, "rgba(0,0,0,0)");
